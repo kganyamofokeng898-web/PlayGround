@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>Vice District</title>
+  <style>
+    *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101313;font-family:Impact,Arial Black,sans-serif;touch-action:none}
+    canvas{display:block;width:100%;height:100%;image-rendering:auto}
+    #hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:2px 2px 0 #111}
+    #brand{position:absolute;top:20px;left:24px;font-size:25px;color:#f6c84a;letter-spacing:1px;transform:rotate(-2deg)}
+    #brand span{display:block;font-size:12px;color:#fff;letter-spacing:5px;margin-left:3px}
+    #wanted{position:absolute;top:22px;right:25px;font:22px Arial;color:#4a4a4a;letter-spacing:4px;text-shadow:1px 1px #000}
+    #wanted b{color:#f4c542}
+    #money{position:absolute;right:25px;top:58px;color:#91df75;font:700 22px Arial;text-shadow:2px 2px #111}
+    #mission{position:absolute;left:24px;bottom:72px;width:min(410px,calc(100vw - 48px));background:rgba(10,14,16,.78);border-left:5px solid #f4c542;padding:11px 14px;font:16px Arial;text-shadow:none}
+    #mission strong{display:block;color:#f4c542;text-transform:uppercase;font-size:12px;margin-bottom:4px}
+    #controls{position:fixed;inset:0;pointer-events:none}
+    .pad{position:absolute;bottom:22px;width:150px;height:150px;border-radius:50%;border:2px solid rgba(255,255,255,.18);background:rgba(0,0,0,.16);pointer-events:auto}
+    #leftPad{left:20px}#rightPad{right:20px}
+    .stick{position:absolute;width:58px;height:58px;left:46px;top:46px;border-radius:50%;background:rgba(255,255,255,.24);border:2px solid rgba(255,255,255,.35)}
+    #action{position:absolute;right:43px;bottom:188px;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(244,197,66,.28);color:#fff;text-align:center;line-height:68px;font:700 13px Arial;pointer-events:auto}
+    #start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(120deg,rgba(7,18,24,.86),rgba(10,10,14,.65));z-index:5}
+    .card{text-align:center;color:white;text-shadow:3px 3px #111;padding:30px}.card h1{font-size:clamp(58px,12vw,112px);line-height:.72;margin:0;color:#f2c348;letter-spacing:-3px}.card h1 span{display:block;font-size:.34em;color:#55b7bc;letter-spacing:11px;margin-top:15px}.card p{font:16px Arial;margin:24px 0}.card button{font:800 18px Arial;color:#111;background:#f2c348;border:0;padding:15px 28px;border-radius:3px;box-shadow:5px 5px 0 #111;cursor:pointer}
+    #enter{position:absolute;bottom:116px;left:50%;transform:translateX(-50%);padding:7px 12px;background:rgba(20,20,20,.8);color:#fff;border:1px solid #ddd;font:700 12px Arial;display:none}
+    @media(pointer:fine){#controls{display:none}#mission{bottom:25px}}
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="brand">VICE DISTRICT<span>94</span></div><div id="wanted">★★★★★</div><div id="money">$000250</div><div id="mission"><strong>Current Job</strong><span id="missionText">Go to the gold marker</span></div><div id="enter">E · ENTER / EXIT</div></div>
+<div id="controls"><div id="leftPad" class="pad"><div id="stick" class="stick"></div></div><div id="rightPad" class="pad"><div id="rstick" class="stick"></div></div><div id="action">ACTION</div></div>
+<div id="start"><div class="card"><h1>VICE<span>DISTRICT</span></h1><p>Find a ride. Lose the cops. Own the night.</p><button id="play">START GAME</button></div></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,DPR,started=false,last=0,t=0;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const keys={},world=2400,player={x:1200,y:1200,a:0,vx:0,vy:0,hp:100,car:null};
+const roads=[{x:0,y:400,w:world,h:180},{x:0,y:1100,w:world,h:180},{x:400,y:0,w:170,h:world},{x:1050,y:0,w:170,h:world},{x:1750,y:0,w:170,h:world},{x:0,y:1780,w:world,h:170}];
+const blocks=[];
+for(let y=20;y<world;y+=700)for(let x=20;x<world;x+=650) blocks.push({x,y,w:610,h:660});
+for(let i=0;i<30;i++)blocks.push({x:30+(i%5)*470,y:590+(Math.floor(i/5))*360,w:170,h:170});
+const cars=[];for(let i=0;i<26;i++)cars.push(makeCar(i));
+function makeCar(i){const road=i%3,lanes=[470,1170,1850];let c={x:0,y:0,a:0,v:25+(i%5)*7,color:['#d94a54','#e9c555','#4c9bcb','#dfe2dc','#1d2833'][i%5],occupied:false,angle:0};if(i%2){c.a=Math.PI/2;c.x=lanes[i%3]+(i%2?25:-25);c.y=100+(i*181)%world}else{c.a=0;c.y=lanes[Math.floor(i/3)%3]+(i%2?25:-25);c.x=100+(i*197)%world}return c}
+const peds=[];for(let i=0;i<24;i++)peds.push({x:300+Math.random()*1800,y:300+Math.random()*1800,a:Math.random()*6.28,v:8+Math.random()*12,c:['#d9a486','#703f2b','#edc39f'][i%3],alive:true});
+let bullets=[],particles=[],cash=250,wanted=0,wantedTimer=0,mission=0,missionText='Go to the gold marker';
+const targets=[{x:1820,y:1850},{x:350,y:420},{x:1110,y:1860},{x:1830,y:1150}];
+function onKey(e,v){keys[e.key.toLowerCase()]=v;if(e.key==='e'||e.key==='E')enterCar()}addEventListener('keydown',e=>onKey(e,true));addEventListener('keyup',e=>onKey(e,false));
+let touchMove={x:0,y:0},touchAim={x:0,y:0};
+function setupPad(id,stick,out){const el=document.getElementById(id),s=document.getElementById(stick);let active=false,cx=0,cy=0;function pos(e){const r=el.getBoundingRect?.()||el.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}el.addEventListener('touchstart',e=>{e.prevent;active=true;const p=pos(e.touches[0]);cx=p.x;cy=p.y},{passive:false});el.addEventListener('touchmove',e=>{if(!active)return;e.preventDefault();const p=pos(e.touches[0]);let dx=p.x-cx,dy=p.y-cy,l=Math.hypot(dx,dy);l=Math.max(l,1);dx*=Math.min(50,l)/l;dy*=Math.min(50,l)/l;s.style.transform=`translate(${dx}px,${dy}px)`;out.x=dx/50;out.y=dy/50},{passive:false});el.addEventListener('touchend',()=>{active=false;s.style.transform='';out.x=out.y=0})}setupPad('leftPad','stick',touchMove);setupPad('rightPad','rstick',touchAim);
+document.getElementById('action').addEventListener('touchstart',shoot,{passive:false});
+document.getElementById('action').addEventListener('pointerdown',shoot);
+document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';started=true};
+function enterCar(){if(player.car){player.car.occupied=false;player.car=null;player.x+=45;missionText='Find another ride';return}for(const c of cars){if(Math.hypot(c.x-player.x,c.y-player.y)<55){player.car=c;c.occupied=true;missionText='Reach the gold marker';break}}}
+function shoot(){if(!started)return;let a=player.a;if(player.car)a=player.car.a;for(let i=0;i<3;i++)bullets.push({x:player.x+Math.cos(a)*25,y:player.y+Math.sin(a)*25,vx:Math.cos(a)*480,vy:Math.sin(a)*480,life:1});wanted=Math.min(5,wanted+.7);wantedTimer=12}
+function update(dt){if(!started)return;t+=dt;if(wanted>0){wantedTimer-=dt;if(wantedTimer<=0)wanted=Math.max(0,wanted-dt*.12)}
+ let mx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+touchMove.x, my=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+touchMove.y;
+ if(player.car){let c=player.car;let th=(keys.a||keys.arrowleft||touchMove.x<-.2?-1:0)+(keys.d||keys.arrowright||touchMove.x>.2?1:0);let gas=(keys.w||keys.arrowup||touchMove.y<-.2?1:0)-(keys.s||keys.arrowdown||touchMove.y>.2?1:0);c.v+=gas*180*dt;c.v*=Math.pow(.985,dt*60);c.v=Math.max(-100,Math.min(260,c.v));c.a+=th*2.2*dt*(c.v/130);c.x+=Math.cos(c.a)*c.v*dt;c.y+=Math.sin(c.a)*c.v*dt;c.x=Math.max(20,Math.min(world-20,c.x));c.y=Math.max(20,Math.min(world-20,c.y));player.x=c.x;player.y=c.y;player.a=c.a;if(keys['e']){keys['e']=false;enterCar()}}
+ else{let l=Math.hypot(mx,my)||1;mx/=l;my/=l;if(keys.e){} let sp=(keys.shift?210:125);player.vx=mx*sp;player.vy=my*sp;player.x+=player.vx*dt;player.y+=player.vy*dt;player.x=Math.max(12,Math.min(world-12,player.x));player.y=Math.max(12,Math.min(world-12,player.y));if(mx||my)player.a=Math.atan2(my,mx)}
+ cars.forEach((c,i)=>{if(c===player.car)return;if(i%2===0){c.x+=Math.cos(c.a)*c.v*dt;if(c.x>world+60)c.x=-60;if(c.x<-60)c.x=world+60}else{c.y+=Math.sin(c.a)*c.v*dt;if(c.y>world+60)c.y=-60;if(c.y<-60)c.y=world+60}});
+ peds.forEach(p=>{if(!p.alive)return;p.x+=Math.cos(p.a)*p.v*dt;p.y+=Math.sin(p.a)*p.v*dt;if(p.x<100||p.x>2300||p.y<100||p.y>2300)p.a+=Math.PI*.9});
+ bullets.forEach(b=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;peds.forEach(p=>{if(p.alive&&Math.hypot(p.x-b.x,p.y-b.y)<18){p.alive=false;b.life=0;cash+=5;wanted=Math.min(5,wanted+1);wantedTimer=12;for(let i=0;i<8;i++)particles.push({x:p.x,y:p.y,vx:(Math.random-.5)*100,vy:(Math.random-.5)*100,life:1})}})});bullets=bullets.filter(b=>b.life>0);
+ particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt});particles=particles.filter(p=>p.life>0);
+ const target=targets[mission];if(Math.hypot(player.x-target.x,player.y-target.y)<75){cash+=500;mission=(mission+1)%targets.length;missionText=['Go to the gold marker','Deliver the package','Meet at the docks','Lose the heat'][mission];if(mission===3)wanted=2}
+ document.getElementById('enter').style.display=!player.car&&cars.some(c=>Math.hypot(c.x-player.x,c.y-player.y)<55)?'block':'none';
+ document.getElementById('money').textContent='$'+String(cash).padStart(6,'0');document.querySelector('#wanted').innerHTML='★★★★★'.split('').map((s,i)=>i<wanted?'★':'☆').join('');document.getElementById('missionText').textContent=missionText;
+}
+function roadAt(x,y){for(const r of roads)if(x>r.x&&x<r.x+r.w&&y>r.y&&y<r.y+r.h)return true;return false}
+function draw(){ctx.clearRect(0,0,W,H);ctx.save();let camx=W/2-player.x,camy=H/2-player.y;ctx.translate(camx,camy);
+ ctx.fillStyle='#5b8063';ctx.fillRect(0,0,world,world);
+ roads.forEach(r=>{ctx.fillStyle='#34383a';ctx.fillRect(r.x,r.y,r.w,r.h);ctx.fillStyle='#a79d68';ctx.globalAlpha=.35;if(r.h>r.w)for(let y=r.y+30;y<r.y+r.h;y+=55){ctx.fillRect(r.x+r.w/2-2,y,4,28)}else for(let x=r.x+30;x<r.x+r.w;x+=55){ctx.fillRect(x,r.y+r.h/2-2,28,4)}ctx.globalAlpha=1});
+ blocks.forEach((b,i)=>{ctx.fillStyle=i%2?'#b49e78':'#9a9a80';ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#526a66';ctx.fillRect(b.x+12,b.y+12,b.w-24,b.h-24);ctx.fillStyle='#d0b777';for(let y=b.y+28;y<b.y+b.h-20;y+=44)for(let x=b.x+28;x<b.x+b.w-20;x+=45){ctx.fillRect(x,y,18,10)}});
+ // target
+ const target=targets[mission];ctx.fillStyle='rgba(246,196,66,.25)';ctx.beginPath();ctx.arc(target.x,target.y,52+Math.sin(t*4)*8,0,7);ctx.fill();ctx.fillStyle='#f6c442';ctx.beginPath();ctx.moveTo(target.x,target.y-42);ctx.lineTo(target.x+24,target.y+18);ctx.lineTo(target.x-24,target.y+18);ctx.closePath();ctx.fill();
+ cars.forEach(c=>drawCar(c));peds.forEach(p=>{if(!p.alive)return;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);ctx.fillStyle=p.c;ctx.fillRect(-6,-8,12,16);ctx.fillStyle='#202428';ctx.fillRect(-7,5,14,4);ctx.restore()});
+ bullets.forEach(b=>{ctx.fillStyle='#ffe27a';ctx.beginPath();ctx.arc(b.x,b.y,3,0,7);ctx.fill()});particles.forEach(p=>{ctx.fillStyle=`rgba(180,30,30,${p.life})`;ctx.fillRect(p.x,p.y,4,4)});
+ ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.a);if(!player.car){ctx.fillStyle='#dfb17f';ctx.beginPath();ctx.arc(0,-9,7,0,7);ctx.fill();ctx.fillStyle='#d24d58';ctx.fillRect(-8,-3,16,18);ctx.fillStyle='#26303a';ctx.fillRect(-8,14,6,10);ctx.fillRect(2,14,6,10)}ctx.restore();ctx.restore();}
+function drawCar(c){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.a);ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(-25,-17,54,38);ctx.fillStyle=c.color;ctx.beginPath();ctx.roundRect(-27,-15,54,30,7);ctx.fill();ctx.fillStyle='#1d2b31';ctx.fillRect(-10,-13,20,26);ctx.fillStyle='#f7dfa1';ctx.fillRect(21,-10,5,7);ctx.fillRect(21,3,5,7);ctx.fillStyle='#111';ctx.fillRect(-19,-17,10,4);ctx.fillRect(12,-17,10,4);ctx.fillRect(-19,13,10,4);ctx.fillRect(12,13,10,4);ctx.restore()}
+function loop(now){let dt=Math.min(.033,(now-last)/1000||0);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script>
+</body>
+</html>
